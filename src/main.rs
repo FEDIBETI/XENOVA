@@ -119,7 +119,7 @@ enum Expr {
 enum Stmt {
     Let(String, Expr, bool), Assign(String, Expr), Print(Expr),
     If(Expr, Vec<Stmt>, Vec<Stmt>), When(Expr, String, Vec<Stmt>),
-    Function(String, Vec<String>, Vec<Stmt>), Call(String, Vec<Expr>),
+    Function(String, Vec<String>, Vec<Stmt>), Call(String, Vec<Expr>), Return(Expr),
 }
 
 struct Parser { tokens: Vec<Token>, pos: usize }
@@ -174,6 +174,10 @@ impl Parser {
             };
             self.expect(TokenKind::Equal, "'=' after variable name")?;
             return Ok(Stmt::Let(name, self.expression(1)?, mutable));
+        }
+        if self.keyword("return") {
+            self.advance();
+            return Ok(Stmt::Return(self.expression(1)?));
         }
         if self.keyword("print") {
             self.advance();
@@ -316,10 +320,20 @@ struct Runtime { variables: HashMap<String, Value>, constants: std::collections:
 impl Runtime {
     fn new() -> Self { Self { variables: HashMap::new(), constants: std::collections::HashSet::new(), functions: HashMap::new(), output: Vec::new() } }
     fn run(&mut self, statements: &[Stmt]) -> Result<(), String> {
-        for statement in statements { self.execute(statement)?; }
+        for statement in statements {
+            if self.execute(statement)?.is_some() {
+                return Err("'return' can only be used inside a function".to_string());
+            }
+        }
         Ok(())
     }
-    fn execute(&mut self, statement: &Stmt) -> Result<(), String> {
+    fn run_function_body(&mut self, statements: &[Stmt]) -> Result<Option<Value>, String> {
+        for statement in statements {
+            if let Some(value) = self.execute(statement)? { return Ok(Some(value)); }
+        }
+        Ok(None)
+    }
+    fn execute(&mut self, statement: &Stmt) -> Result<Option<Value>, String> {
         match statement {
             Stmt::Let(name, expression, mutable) => {
                 if self.variables.contains_key(name) { return Err(format!("variable '{}' is already declared", name)); }
@@ -336,8 +350,8 @@ impl Runtime {
             Stmt::Print(expression) => self.output.push(self.evaluate(expression)?.display()),
             Stmt::If(condition, then_branch, else_branch) => {
                 match self.evaluate(condition)? {
-                    Value::Bool(true) => self.run(then_branch)?,
-                    Value::Bool(false) => self.run(else_branch)?,
+                    Value::Bool(true) => return self.run_function_body(then_branch),
+                    Value::Bool(false) => return self.run_function_body(else_branch),
                     _ => return Err("if condition must evaluate to true or false".to_string()),
                 }
             }
@@ -360,13 +374,14 @@ impl Runtime {
                 for (parameter, value) in parameters.iter().zip(values) {
                     self.variables.insert(parameter.clone(), value);
                 }
-                let result = self.run(&body);
+                let result = self.run_function_body(&body);
                 self.variables = previous_variables;
                 self.constants = previous_constants;
-                result?;
+                let _returned_value = result?;
             }
+            Stmt::Return(expression) => return Ok(Some(self.evaluate(expression)?)),
         }
-        Ok(())
+        Ok(None)
     }
     fn evaluate(&self, expression: &Expr) -> Result<Value, String> {
         match expression {
@@ -498,6 +513,26 @@ mod tests {
         let program = parse_source("Missing()");
         let mut runtime = Runtime::new();
         assert_eq!(runtime.run(&program).unwrap_err(), "undefined function 'Missing'");
+    }
+    #[test]
+    fn return_exits_function_and_stops_later_statements() {
+        let program = parse_source("function Test()\\n return(42)\\n print(\\"unreachable\\")\\nend\\nTest()");
+        let mut runtime = Runtime::new();
+        runtime.run(&program).expect("function should return");
+        assert!(runtime.output.is_empty());
+    }
+    #[test]
+    fn return_inside_if_exits_function() {
+        let program = parse_source("function Test()\\n if (true)\\n return(7)\\n end\\n print(\\"unreachable\\")\\nend\\nTest()");
+        let mut runtime = Runtime::new();
+        runtime.run(&program).expect("nested return should work");
+        assert!(runtime.output.is_empty());
+    }
+    #[test]
+    fn rejects_return_at_top_level() {
+        let program = parse_source("return(5)");
+        let mut runtime = Runtime::new();
+        assert_eq!(runtime.run(&program).unwrap_err(), "'return' can only be used inside a function");
     }
     #[test]
     fn parses_event_declarations() {
