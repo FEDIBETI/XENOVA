@@ -6,7 +6,7 @@ use std::process;
 #[derive(Clone, Debug, PartialEq)]
 enum TokenKind {
     Identifier(String), Number(f64), String(String),
-    LeftParen, RightParen, Colon, Dot, Plus, Minus, Star, Slash,
+    LeftParen, RightParen, Colon, Dot, Comma, Plus, Minus, Star, Slash,
     Equal, EqualEqual, BangEqual, Greater, GreaterEqual, Less, LessEqual,
     Newline, Eof,
 }
@@ -45,6 +45,7 @@ impl Lexer {
                 }
                 '(' => { self.advance(); self.add(TokenKind::LeftParen, line, column); }
                 ')' => { self.advance(); self.add(TokenKind::RightParen, line, column); }
+                ',' => { self.advance(); self.add(TokenKind::Comma, line, column); }
                 ':' => { self.advance(); self.add(TokenKind::Colon, line, column); }
                 '.' => { self.advance(); self.add(TokenKind::Dot, line, column); }
                 '+' => { self.advance(); self.add(TokenKind::Plus, line, column); }
@@ -118,7 +119,7 @@ enum Expr {
 enum Stmt {
     Let(String, Expr, bool), Assign(String, Expr), Print(Expr),
     If(Expr, Vec<Stmt>, Vec<Stmt>), When(Expr, String, Vec<Stmt>),
-    Function(String, Vec<Stmt>), Call(String),
+    Function(String, Vec<String>, Vec<Stmt>), Call(String, Vec<Expr>),
 }
 
 struct Parser { tokens: Vec<Token>, pos: usize }
@@ -201,10 +202,21 @@ impl Parser {
                 _ => return Err(self.error("expected a function name")),
             };
             self.expect(TokenKind::LeftParen, "'(' after function name")?;
-            self.expect(TokenKind::RightParen, "')' after function name (parameters are not supported yet)")?;
+            let mut parameters = Vec::new();
+            if !matches!(&self.current().kind, TokenKind::RightParen) {
+                loop {
+                    match self.advance().kind {
+                        TokenKind::Identifier(parameter) => parameters.push(parameter),
+                        _ => return Err(self.error("expected a parameter name")),
+                    }
+                    if matches!(&self.current().kind, TokenKind::RightParen) { break; }
+                    self.expect(TokenKind::Comma, "',' between parameters")?;
+                }
+            }
+            self.expect(TokenKind::RightParen, "')' after parameters")?;
             let body = self.block(&["end"])?;
             self.expect_keyword("end")?;
-            return Ok(Stmt::Function(name, body));
+            return Ok(Stmt::Function(name, parameters, body));
         }
         if self.keyword("when") {
             self.advance();
@@ -226,12 +238,19 @@ impl Parser {
                 self.advance();
                 return Ok(Stmt::Assign(name, self.expression(1)?));
             }
-            if matches!(self.tokens.get(self.pos + 1).map(|t| &t.kind), Some(TokenKind::LeftParen))
-                && matches!(self.tokens.get(self.pos + 2).map(|t| &t.kind), Some(TokenKind::RightParen)) {
+            if matches!(self.tokens.get(self.pos + 1).map(|t| &t.kind), Some(TokenKind::LeftParen)) {
                 self.advance();
                 self.advance();
-                self.advance();
-                return Ok(Stmt::Call(name));
+                let mut arguments = Vec::new();
+                if !matches!(&self.current().kind, TokenKind::RightParen) {
+                    loop {
+                        arguments.push(self.expression(1)?);
+                        if matches!(&self.current().kind, TokenKind::RightParen) { break; }
+                        self.expect(TokenKind::Comma, "',' between arguments")?;
+                    }
+                }
+                self.expect(TokenKind::RightParen, "')' after arguments")?;
+                return Ok(Stmt::Call(name, arguments));
             }
         }
         Err(self.error("expected a declaration, print, if, when, function, function call, or variable assignment"))
@@ -293,7 +312,7 @@ impl Value {
     }
 }
 
-struct Runtime { variables: HashMap<String, Value>, constants: std::collections::HashSet<String>, functions: HashMap<String, Vec<Stmt>>, output: Vec<String> }
+struct Runtime { variables: HashMap<String, Value>, constants: std::collections::HashSet<String>, functions: HashMap<String, (Vec<String>, Vec<Stmt>)>, output: Vec<String> }
 impl Runtime {
     fn new() -> Self { Self { variables: HashMap::new(), constants: std::collections::HashSet::new(), functions: HashMap::new(), output: Vec::new() } }
     fn run(&mut self, statements: &[Stmt]) -> Result<(), String> {
@@ -325,14 +344,26 @@ impl Runtime {
             Stmt::When(target, event, _body) => {
                 self.output.push(format!("Registered event: ({}) : {}", describe(target), event));
             }
-            Stmt::Function(name, body) => {
+            Stmt::Function(name, parameters, body) => {
                 if self.functions.contains_key(name) { return Err(format!("function '{}' is already declared", name)); }
-                self.functions.insert(name.clone(), body.clone());
+                self.functions.insert(name.clone(), (parameters.clone(), body.clone()));
             }
-            Stmt::Call(name) => {
-                let body = self.functions.get(name).cloned()
+            Stmt::Call(name, arguments) => {
+                let (parameters, body) = self.functions.get(name).cloned()
                     .ok_or_else(|| format!("undefined function '{}'", name))?;
-                self.run(&body)?;
+                if parameters.len() != arguments.len() {
+                    return Err(format!("function '{}' expects {} argument(s), received {}", name, parameters.len(), arguments.len()));
+                }
+                let values = arguments.iter().map(|arg| self.evaluate(arg)).collect::<Result<Vec<_>, _>>()?;
+                let previous_variables = std::mem::take(&mut self.variables);
+                let previous_constants = std::mem::take(&mut self.constants);
+                for (parameter, value) in parameters.iter().zip(values) {
+                    self.variables.insert(parameter.clone(), value);
+                }
+                let result = self.run(&body);
+                self.variables = previous_variables;
+                self.constants = previous_constants;
+                result?;
             }
         }
         Ok(())
@@ -447,6 +478,20 @@ mod tests {
         let mut runtime = Runtime::new();
         runtime.run(&program).expect("function should run");
         assert_eq!(runtime.output, vec!["Hello from a function!"]);
+    }
+    #[test]
+    fn passes_arguments_into_function_parameters() {
+        let program = parse_source("function Greet(name)\n print(name)\nend\nGreet(\"Alex\")");
+        let mut runtime = Runtime::new();
+        runtime.run(&program).expect("function should run");
+        assert_eq!(runtime.output, vec!["Alex"]);
+        assert!(!runtime.variables.contains_key("name"), "parameter should not leak into global scope");
+    }
+    #[test]
+    fn rejects_wrong_function_argument_count() {
+        let program = parse_source("function Add(a, b)\n print(a + b)\nend\nAdd(1)");
+        let mut runtime = Runtime::new();
+        assert!(runtime.run(&program).unwrap_err().contains("expects 2 argument(s), received 1"));
     }
     #[test]
     fn rejects_unknown_function_calls() {
