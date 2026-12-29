@@ -112,7 +112,7 @@ impl Lexer {
 
 #[derive(Clone, Debug)]
 enum Expr {
-    Number(f64), String(String), Bool(bool), Variable(String),
+    Number(f64), String(String), Bool(bool), Variable(String), Call(String, Vec<Expr>),
     Binary(Box<Expr>, TokenKind, Box<Expr>),
 }
 #[derive(Clone, Debug)]
@@ -317,7 +317,21 @@ impl Parser {
                         _ => return Err(self.error("expected a property name after '.'")),
                     }
                 }
-                Ok(Expr::Variable(name))
+                if matches!(&self.current().kind, TokenKind::LeftParen) {
+                    self.advance();
+                    let mut arguments = Vec::new();
+                    if !matches!(&self.current().kind, TokenKind::RightParen) {
+                        loop {
+                            arguments.push(self.expression(1)?);
+                            if matches!(&self.current().kind, TokenKind::RightParen) { break; }
+                            self.expect(TokenKind::Comma, "',' between arguments")?;
+                        }
+                    }
+                    self.expect(TokenKind::RightParen, "')' after function arguments")?;
+                    Ok(Expr::Call(name, arguments))
+                } else {
+                    Ok(Expr::Variable(name))
+                }
             }
             TokenKind::LeftParen => {
                 let value = self.expression(1)?;
@@ -330,7 +344,7 @@ impl Parser {
 }
 
 #[derive(Clone, Debug, PartialEq)]
-enum Value { Number(f64), String(String), Bool(bool) }
+enum Value { Number(f64), String(String), Bool(bool), None }
 impl Value {
     fn display(&self) -> String {
         match self {
@@ -338,6 +352,7 @@ impl Value {
             Value::Number(n) => n.to_string(),
             Value::String(s) => s.clone(),
             Value::Bool(b) => b.to_string(),
+            Value::None => "none".to_string(),
         }
     }
 }
@@ -438,27 +453,37 @@ impl Runtime {
                 if parameters.len() != arguments.len() {
                     return Err(format!("function '{}' expects {} argument(s), received {}", name, parameters.len(), arguments.len()));
                 }
-                let values = arguments.iter().map(|arg| self.evaluate(arg)).collect::<Result<Vec<_>, _>>()?;
-                let previous_variables = std::mem::take(&mut self.variables);
-                let previous_constants = std::mem::take(&mut self.constants);
-                for (parameter, value) in parameters.iter().zip(values) {
-                    self.variables.insert(parameter.clone(), value);
-                }
-                let result = self.run_function_body(&body);
-                self.variables = previous_variables;
-                self.constants = previous_constants;
-                let _returned_value = result?;
+                let _value = self.call_function(name, arguments)?;
             }
             Stmt::Return(expression) => return Ok(Some(self.evaluate(expression)?)),
         }
         Ok(None)
     }
-    fn evaluate(&self, expression: &Expr) -> Result<Value, String> {
+    fn call_function(&mut self, name: &str, arguments: &[Expr]) -> Result<Value, String> {
+        let (parameters, body) = self.functions.get(name).cloned()
+            .ok_or_else(|| format!("undefined function '{}'", name))?;
+        if parameters.len() != arguments.len() {
+            return Err(format!("function '{}' expects {} argument(s), received {}", name, parameters.len(), arguments.len()));
+        }
+        let mut values = Vec::with_capacity(arguments.len());
+        for argument in arguments { values.push(self.evaluate(argument)?); }
+        let previous_variables = std::mem::take(&mut self.variables);
+        let previous_constants = std::mem::take(&mut self.constants);
+        for (parameter, value) in parameters.iter().zip(values) {
+            self.variables.insert(parameter.clone(), value);
+        }
+        let result = self.run_function_body(&body);
+        self.variables = previous_variables;
+        self.constants = previous_constants;
+        Ok(result?.unwrap_or(Value::None))
+    }
+    fn evaluate(&mut self, expression: &Expr) -> Result<Value, String> {
         match expression {
             Expr::Number(n) => Ok(Value::Number(*n)),
             Expr::String(s) => Ok(Value::String(s.clone())),
             Expr::Bool(b) => Ok(Value::Bool(*b)),
             Expr::Variable(name) => self.variables.get(name).cloned().ok_or_else(|| format!("undefined variable '{}'", name)),
+            Expr::Call(name, arguments) => self.call_function(name, arguments),
             Expr::Binary(left, operator, right) => {
                 let a = self.evaluate(left)?;
                 let b = self.evaluate(right)?;
@@ -487,6 +512,7 @@ fn describe(expression: &Expr) -> String {
         Expr::String(value) => format!("\"{}\"", value),
         Expr::Number(value) => value.to_string(),
         Expr::Bool(value) => value.to_string(),
+        Expr::Call(name, _) => format!("{}(...)", name),
         Expr::Binary(_, _, _) => "event condition".to_string(),
     }
 }
@@ -657,6 +683,34 @@ mod tests {
         let program = parse_source("for number in Range(0, 1000001)\n print(number)\nend");
         let mut runtime = Runtime::new();
         assert_eq!(runtime.run(&program).unwrap_err(), "Range cannot contain more than 1,000,000 iterations");
+    }
+    #[test]
+    fn function_return_value_can_be_assigned_and_printed() {
+        let program = parse_source("function Add(a, b)\\n return(a + b)\\nend\\nvar total = Add(4, 5)\\nprint(total)");
+        let mut runtime = Runtime::new();
+        runtime.run(&program).expect("function result should be assignable");
+        assert_eq!(runtime.output, vec!["9"]);
+    }
+    #[test]
+    fn function_return_value_can_be_used_in_an_expression() {
+        let program = parse_source("function Double(value)\\n return(value * 2)\\nend\\nprint(Double(6) + 1)");
+        let mut runtime = Runtime::new();
+        runtime.run(&program).expect("function result should work in expressions");
+        assert_eq!(runtime.output, vec!["13"]);
+    }
+    #[test]
+    fn nested_function_calls_return_values() {
+        let program = parse_source("function AddOne(value)\\n return(value + 1)\\nend\\nfunction Double(value)\\n return(value * 2)\\nend\\nprint(Double(AddOne(2)))");
+        let mut runtime = Runtime::new();
+        runtime.run(&program).expect("nested calls should work");
+        assert_eq!(runtime.output, vec!["6"]);
+    }
+    #[test]
+    fn function_without_return_produces_none() {
+        let program = parse_source("function DoNothing()\\n print(\"ran\")\\nend\\nvar result = DoNothing()\\nprint(result)");
+        let mut runtime = Runtime::new();
+        runtime.run(&program).expect("void-like function should work");
+        assert_eq!(runtime.output, vec!["ran", "none"]);
     }
     #[test]
     fn parses_event_declarations() {
