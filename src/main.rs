@@ -626,7 +626,7 @@ mod tests {
     }
     #[test]
     fn for_range_iterates_from_start_to_exclusive_end() {
-        let program = parse_source("for number in Range(1, 4)\\n print(number)\\nend");
+        let program = parse_source("for number in Range(1, 4)\n print(number)\nend");
         let mut runtime = Runtime::new();
         runtime.run(&program).expect("for loop should run");
         assert_eq!(runtime.output, vec!["1", "2", "3"]);
@@ -634,27 +634,27 @@ mod tests {
     }
     #[test]
     fn for_range_with_equal_or_descending_bounds_runs_zero_times() {
-        let program = parse_source("for number in Range(3, 3)\\n print(number)\\nend\\nfor other in Range(5, 2)\\n print(other)\\nend");
+        let program = parse_source("for number in Range(3, 3)\n print(number)\nend\nfor other in Range(5, 2)\n print(other)\nend");
         let mut runtime = Runtime::new();
         runtime.run(&program).expect("empty ranges should run");
         assert!(runtime.output.is_empty());
     }
     #[test]
     fn for_loop_restores_previous_loop_variable() {
-        let program = parse_source("var number = 99\\nfor number in Range(1, 3)\\n print(number)\\nend\\nprint(number)");
+        let program = parse_source("var number = 99\nfor number in Range(1, 3)\n print(number)\nend\nprint(number)");
         let mut runtime = Runtime::new();
         runtime.run(&program).expect("loop should run");
         assert_eq!(runtime.output, vec!["1", "2", "99"]);
     }
     #[test]
     fn rejects_non_numeric_for_range_bounds() {
-        let program = parse_source("for number in Range(1, true)\\n print(number)\\nend");
+        let program = parse_source("for number in Range(1, true)\n print(number)\nend");
         let mut runtime = Runtime::new();
         assert_eq!(runtime.run(&program).unwrap_err(), "Range bounds must be numbers");
     }
     #[test]
     fn rejects_excessively_large_for_ranges() {
-        let program = parse_source("for number in Range(0, 1000001)\\n print(number)\\nend");
+        let program = parse_source("for number in Range(0, 1000001)\n print(number)\nend");
         let mut runtime = Runtime::new();
         assert_eq!(runtime.run(&program).unwrap_err(), "Range cannot contain more than 1,000,000 iterations");
     }
