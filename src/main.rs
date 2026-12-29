@@ -118,7 +118,7 @@ enum Expr {
 #[derive(Clone, Debug)]
 enum Stmt {
     Let(String, Expr, bool), Assign(String, Expr), Print(Expr),
-    If(Expr, Vec<Stmt>, Vec<Stmt>), While(Expr, Vec<Stmt>), When(Expr, String, Vec<Stmt>),
+    If(Expr, Vec<Stmt>, Vec<Stmt>), While(Expr, Vec<Stmt>), For(String, Expr, Expr, Vec<Stmt>), When(Expr, String, Vec<Stmt>),
     Function(String, Vec<String>, Vec<Stmt>), Call(String, Vec<Expr>), Return(Expr),
 }
 
@@ -185,6 +185,23 @@ impl Parser {
             let value = self.expression(1)?;
             self.expect(TokenKind::RightParen, "')' after print value")?;
             return Ok(Stmt::Print(value));
+        }
+        if self.keyword("for") {
+            self.advance();
+            let name = match self.advance().kind {
+                TokenKind::Identifier(name) => name,
+                _ => return Err(self.error("expected a loop variable after 'for'")),
+            };
+            self.expect_keyword("in")?;
+            self.expect_keyword("Range")?;
+            self.expect(TokenKind::LeftParen, "'(' after Range")?;
+            let start = self.expression(1)?;
+            self.expect(TokenKind::Comma, "',' between range bounds")?;
+            let end = self.expression(1)?;
+            self.expect(TokenKind::RightParen, "')' after range bounds")?;
+            let body = self.block(&["end"])?;
+            self.expect_keyword("end")?;
+            return Ok(Stmt::For(name, start, end, body));
         }
         if self.keyword("while") {
             self.advance();
@@ -374,6 +391,39 @@ impl Runtime {
                         _ => return Err("while condition must evaluate to true or false".to_string()),
                     }
                 }
+            }
+            Stmt::For(name, start, end, body) => {
+                let start_value = self.evaluate(start)?;
+                let end_value = self.evaluate(end)?;
+                let (Value::Number(start_number), Value::Number(end_number)) = (start_value, end_value) else {
+                    return Err("Range bounds must be numbers".to_string());
+                };
+                if !start_number.is_finite() || !end_number.is_finite()
+                    || start_number.fract() != 0.0 || end_number.fract() != 0.0
+                    || start_number < i64::MIN as f64 || start_number >= -(i64::MIN as f64)
+                    || end_number < i64::MIN as f64 || end_number >= -(i64::MIN as f64) {
+                    return Err("Range bounds must be whole numbers within the supported integer range".to_string());
+                }
+                let start_integer = start_number as i64;
+                let end_integer = end_number as i64;
+                let count = end_integer.saturating_sub(start_integer);
+                if count > 1_000_000 {
+                    return Err("Range cannot contain more than 1,000,000 iterations".to_string());
+                }
+                let previous_value = self.variables.remove(name);
+                let was_constant = self.constants.remove(name);
+                for number in start_integer..end_integer {
+                    self.variables.insert(name.clone(), Value::Number(number as f64));
+                    if let Some(value) = self.run_function_body(body)? {
+                        self.variables.remove(name);
+                        if let Some(previous) = previous_value { self.variables.insert(name.clone(), previous); }
+                        if was_constant { self.constants.insert(name.clone()); }
+                        return Ok(Some(value));
+                    }
+                }
+                self.variables.remove(name);
+                if let Some(previous) = previous_value { self.variables.insert(name.clone(), previous); }
+                if was_constant { self.constants.insert(name.clone()); }
             }
             Stmt::When(target, event, _body) => {
                 self.output.push(format!("Registered event: ({}) : {}", describe(target), event));
@@ -573,6 +623,40 @@ mod tests {
         let program = parse_source("while (5)\n print(\"bad\")\nend");
         let mut runtime = Runtime::new();
         assert_eq!(runtime.run(&program).unwrap_err(), "while condition must evaluate to true or false");
+    }
+    #[test]
+    fn for_range_iterates_from_start_to_exclusive_end() {
+        let program = parse_source("for number in Range(1, 4)\\n print(number)\\nend");
+        let mut runtime = Runtime::new();
+        runtime.run(&program).expect("for loop should run");
+        assert_eq!(runtime.output, vec!["1", "2", "3"]);
+        assert!(!runtime.variables.contains_key("number"), "loop variable should not leak");
+    }
+    #[test]
+    fn for_range_with_equal_or_descending_bounds_runs_zero_times() {
+        let program = parse_source("for number in Range(3, 3)\\n print(number)\\nend\\nfor other in Range(5, 2)\\n print(other)\\nend");
+        let mut runtime = Runtime::new();
+        runtime.run(&program).expect("empty ranges should run");
+        assert!(runtime.output.is_empty());
+    }
+    #[test]
+    fn for_loop_restores_previous_loop_variable() {
+        let program = parse_source("var number = 99\\nfor number in Range(1, 3)\\n print(number)\\nend\\nprint(number)");
+        let mut runtime = Runtime::new();
+        runtime.run(&program).expect("loop should run");
+        assert_eq!(runtime.output, vec!["1", "2", "99"]);
+    }
+    #[test]
+    fn rejects_non_numeric_for_range_bounds() {
+        let program = parse_source("for number in Range(1, true)\\n print(number)\\nend");
+        let mut runtime = Runtime::new();
+        assert_eq!(runtime.run(&program).unwrap_err(), "Range bounds must be numbers");
+    }
+    #[test]
+    fn rejects_excessively_large_for_ranges() {
+        let program = parse_source("for number in Range(0, 1000001)\\n print(number)\\nend");
+        let mut runtime = Runtime::new();
+        assert_eq!(runtime.run(&program).unwrap_err(), "Range cannot contain more than 1,000,000 iterations");
     }
     #[test]
     fn parses_event_declarations() {
