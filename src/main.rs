@@ -118,7 +118,7 @@ enum Expr {
 #[derive(Clone, Debug)]
 enum Stmt {
     Let(String, Expr, bool), Assign(String, Expr), Print(Expr),
-    If(Expr, Vec<Stmt>, Vec<Stmt>), When(Expr, String, Vec<Stmt>),
+    If(Expr, Vec<Stmt>, Vec<Stmt>), While(Expr, Vec<Stmt>), When(Expr, String, Vec<Stmt>),
     Function(String, Vec<String>, Vec<Stmt>), Call(String, Vec<Expr>), Return(Expr),
 }
 
@@ -185,6 +185,15 @@ impl Parser {
             let value = self.expression(1)?;
             self.expect(TokenKind::RightParen, "')' after print value")?;
             return Ok(Stmt::Print(value));
+        }
+        if self.keyword("while") {
+            self.advance();
+            self.expect(TokenKind::LeftParen, "'(' after while")?;
+            let condition = self.expression(1)?;
+            self.expect(TokenKind::RightParen, "')' after while condition")?;
+            let body = self.block(&["end"])?;
+            self.expect_keyword("end")?;
+            return Ok(Stmt::While(condition, body));
         }
         if self.keyword("if") {
             self.advance();
@@ -353,6 +362,17 @@ impl Runtime {
                     Value::Bool(true) => return self.run_function_body(then_branch),
                     Value::Bool(false) => return self.run_function_body(else_branch),
                     _ => return Err("if condition must evaluate to true or false".to_string()),
+                }
+            }
+            Stmt::While(condition, body) => {
+                loop {
+                    match self.evaluate(condition)? {
+                        Value::Bool(true) => {
+                            if let Some(value) = self.run_function_body(body)? { return Ok(Some(value)); }
+                        }
+                        Value::Bool(false) => break,
+                        _ => return Err("while condition must evaluate to true or false".to_string()),
+                    }
                 }
             }
             Stmt::When(target, event, _body) => {
@@ -533,6 +553,26 @@ mod tests {
         let program = parse_source("return(5)");
         let mut runtime = Runtime::new();
         assert_eq!(runtime.run(&program).unwrap_err(), "'return' can only be used inside a function");
+    }
+    #[test]
+    fn while_repeats_until_condition_is_false() {
+        let program = parse_source("var count = 0\\nwhile (count < 3)\\n print(count)\\n count = count + 1\\nend");
+        let mut runtime = Runtime::new();
+        runtime.run(&program).expect("loop should run");
+        assert_eq!(runtime.output, vec!["0", "1", "2"]);
+    }
+    #[test]
+    fn return_inside_while_exits_function() {
+        let program = parse_source("function Find()\\n var count = 0\\n while (count < 5)\\n if (count == 2)\\n return(count)\\n end\\n count = count + 1\\n end\\n print(\\"unreachable\\")\\nend\\nFind()");
+        let mut runtime = Runtime::new();
+        runtime.run(&program).expect("return should exit loop and function");
+        assert!(runtime.output.is_empty());
+    }
+    #[test]
+    fn rejects_non_boolean_while_condition() {
+        let program = parse_source("while (5)\\n print(\\"bad\\")\\nend");
+        let mut runtime = Runtime::new();
+        assert_eq!(runtime.run(&program).unwrap_err(), "while condition must evaluate to true or false");
     }
     #[test]
     fn parses_event_declarations() {
