@@ -18,7 +18,8 @@ The v0.1.0 interpreter supports:
 - `print(...)` output.
 - Arithmetic: `+`, `-`, `*`, `/`.
 - Comparisons: `==`, `!=`, `>`, `>=`, `<`, `<=`.
-- `if (...)`, optional `else`, and `end`.\n- `while (...)` loops with `end`.
+- `if (...)`, optional `else`, and `end`.
+- `while (...)` loops with `end`.
 - Functions with named parameters, argument passing, isolated local call scopes, and early `return` statements.
 - Event declarations using `when (...) : event` and `end`.
 - Comments beginning with `#` or `//`.
