@@ -1,0 +1,10 @@
+# Event declarations are parsed and registered by the v0.1 prototype.
+# Actual game/player event sources will be implemented by the engine later.
+
+when (anyplayer) : joins
+    print("Welcome to the game!")
+end
+
+when (anyplayer) : leaves
+    print("A player has left.")
+end
