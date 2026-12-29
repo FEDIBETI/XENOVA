@@ -516,14 +516,14 @@ mod tests {
     }
     #[test]
     fn return_exits_function_and_stops_later_statements() {
-        let program = parse_source("function Test()\\n return(42)\\n print(\\"unreachable\\")\\nend\\nTest()");
+        let program = parse_source("function Test()\n return(42)\n print(\"unreachable\")\nend\nTest()");
         let mut runtime = Runtime::new();
         runtime.run(&program).expect("function should return");
         assert!(runtime.output.is_empty());
     }
     #[test]
     fn return_inside_if_exits_function() {
-        let program = parse_source("function Test()\\n if (true)\\n return(7)\\n end\\n print(\\"unreachable\\")\\nend\\nTest()");
+        let program = parse_source("function Test()\n if (true)\n return(7)\n end\n print(\"unreachable\")\nend\nTest()");
         let mut runtime = Runtime::new();
         runtime.run(&program).expect("nested return should work");
         assert!(runtime.output.is_empty());
