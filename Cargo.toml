@@ -1,0 +1,10 @@
+[package]
+name = "xenova"
+version = "0.1.0"
+edition = "2024"
+description = "The XENOVA programming language prototype"
+license = "Apache-2.0"
+
+[[bin]]
+name = "xenova"
+path = "src/main.rs"
