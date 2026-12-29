@@ -556,21 +556,21 @@ mod tests {
     }
     #[test]
     fn while_repeats_until_condition_is_false() {
-        let program = parse_source("var count = 0\\nwhile (count < 3)\\n print(count)\\n count = count + 1\\nend");
+        let program = parse_source("var count = 0\nwhile (count < 3)\n print(count)\n count = count + 1\nend");
         let mut runtime = Runtime::new();
         runtime.run(&program).expect("loop should run");
         assert_eq!(runtime.output, vec!["0", "1", "2"]);
     }
     #[test]
     fn return_inside_while_exits_function() {
-        let program = parse_source("function Find()\\n var count = 0\\n while (count < 5)\\n if (count == 2)\\n return(count)\\n end\\n count = count + 1\\n end\\n print(\\"unreachable\\")\\nend\\nFind()");
+        let program = parse_source("function Find()\n var count = 0\n while (count < 5)\n if (count == 2)\n return(count)\n end\n count = count + 1\n end\n print(\"unreachable\")\nend\nFind()");
         let mut runtime = Runtime::new();
         runtime.run(&program).expect("return should exit loop and function");
         assert!(runtime.output.is_empty());
     }
     #[test]
     fn rejects_non_boolean_while_condition() {
-        let program = parse_source("while (5)\\n print(\\"bad\\")\\nend");
+        let program = parse_source("while (5)\n print(\"bad\")\nend");
         let mut runtime = Runtime::new();
         assert_eq!(runtime.run(&program).unwrap_err(), "while condition must evaluate to true or false");
     }
