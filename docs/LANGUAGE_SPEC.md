@@ -18,7 +18,7 @@ The v0.1.0 interpreter supports:
 - `print(...)` output.
 - Arithmetic: `+`, `-`, `*`, `/`.
 - Comparisons: `==`, `!=`, `>`, `>=`, `<`, `<=`.
-- `if (...)`, optional `else`, and `end`.
+- `if (...)`, optional `else`, and `end`.\n- `while (...)` loops with `end`.
 - Functions with named parameters, argument passing, isolated local call scopes, and early `return` statements.
 - Event declarations using `when (...) : event` and `end`.
 - Comments beginning with `#` or `//`.
@@ -104,7 +104,7 @@ This is an intentional first milestone. A typed intermediate representation, sem
 
 - Static type system and type inference.
 - Function return values in expressions, modules, classes and structured data.
-- Loops and richer collections.
+- `for` loops, ranges and richer collections.
 - Application and file declarations.
 - Full property access and object model.
 - Real event dispatch and asynchronous tasks.
