@@ -19,7 +19,7 @@ The v0.1.0 interpreter supports:
 - Arithmetic: `+`, `-`, `*`, `/`.
 - Comparisons: `==`, `!=`, `>`, `>=`, `<`, `<=`.
 - `if (...)`, optional `else`, and `end`.
-- Basic functions with named parameters, argument passing, and isolated local call scopes.
+- Functions with named parameters, argument passing, isolated local call scopes, and early `return` statements.
 - Event declarations using `when (...) : event` and `end`.
 - Comments beginning with `#` or `//`.
 
@@ -33,9 +33,15 @@ function Greet(name)
 end
 
 Greet("Hello from XENOVA!")
+
+function GetAnswer()
+    return(42)
+end
+
+GetAnswer()
 ```
 
-Current limitations: functions do not yet return values. Function calls currently use isolated local variable environments; parameters are available inside the function body and do not leak into the caller's scope.
+Functions can return a value with `return(expression)`. Returning immediately exits the function, including when used inside an `if` block. A `return` at top level is rejected. Function calls are currently standalone statements, so returned values are not yet assignable to variables or usable inside larger expressions. Function calls use isolated local variable environments; parameters are available inside the function body and do not leak into the caller's scope.
 
 ## 3. Syntax examples
 
@@ -97,7 +103,7 @@ This is an intentional first milestone. A typed intermediate representation, sem
 ## 6. Planned language features (not implemented yet)
 
 - Static type system and type inference.
-- Function return values, modules, classes and structured data.
+- Function return values in expressions, modules, classes and structured data.
 - Loops and richer collections.
 - Application and file declarations.
 - Full property access and object model.
