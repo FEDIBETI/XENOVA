@@ -19,22 +19,23 @@ The v0.1.0 interpreter supports:
 - Arithmetic: `+`, `-`, `*`, `/`.
 - Comparisons: `==`, `!=`, `>`, `>=`, `<`, `<=`.
 - `if (...)`, optional `else`, and `end`.
+- Basic functions with named parameters, argument passing, and isolated local call scopes.
 - Event declarations using `when (...) : event` and `end`.
 - Comments beginning with `#` or `//`.
 
 ## 2. Functions (prototype)
 
-Functions can currently be declared without parameters and called as standalone statements:
+Functions can currently accept named parameters and be called as standalone statements:
 
 ```xeno
-function SayHello()
-    print("Hello from XENOVA!")
+function Greet(name)
+    print(name)
 end
 
-SayHello()
+Greet("Hello from XENOVA!")
 ```
 
-Current limitations: functions do not yet accept parameters or return values, and their statements currently share the runtime's global variable environment. These are planned improvements.
+Current limitations: functions do not yet return values. Function calls currently use isolated local variable environments; parameters are available inside the function body and do not leak into the caller's scope.
 
 ## 3. Syntax examples
 
@@ -73,7 +74,7 @@ end
 
 An event declaration is recognized and registered by the v0.1 prototype. It does **not** connect to a real player/game event source yet. That integration belongs to the future engine and event API.
 
-## 3. Syntax conventions
+## 4. Syntax conventions
 
 - Parentheses are used for command arguments and conditions.
 - A single `=` assigns a value.
@@ -83,7 +84,7 @@ An event declaration is recognized and registered by the v0.1 prototype. It does
 - Indentation is recommended for readability; block structure is determined by keywords, not indentation.
 - Names are case-sensitive.
 
-## 4. Compiler pipeline
+## 5. Compiler pipeline
 
 The initial implementation uses a small interpreter pipeline:
 
@@ -93,10 +94,10 @@ The initial implementation uses a small interpreter pipeline:
 
 This is an intentional first milestone. A typed intermediate representation, semantic analysis, optimizer, native code generation, package manager, and platform backends are future work.
 
-## 5. Planned language features (not implemented yet)
+## 6. Planned language features (not implemented yet)
 
 - Static type system and type inference.
-- Functions, modules, classes and structured data.
+- Function return values, modules, classes and structured data.
 - Loops and richer collections.
 - Application and file declarations.
 - Full property access and object model.
@@ -105,7 +106,7 @@ This is an intentional first milestone. A typed intermediate representation, sem
 - Standard library and package system.
 - Native compilation and debugging support.
 
-## 6. Design principle
+## 7. Design principle
 
 **Easy to read. Easy to write. Difficult to misuse. Extremely powerful.**
 
