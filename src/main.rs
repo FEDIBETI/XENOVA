@@ -118,6 +118,7 @@ enum Expr {
 enum Stmt {
     Let(String, Expr, bool), Assign(String, Expr), Print(Expr),
     If(Expr, Vec<Stmt>, Vec<Stmt>), When(Expr, String, Vec<Stmt>),
+    Function(String, Vec<Stmt>), Call(String),
 }
 
 struct Parser { tokens: Vec<Token>, pos: usize }
@@ -193,6 +194,18 @@ impl Parser {
             self.expect_keyword("end")?;
             return Ok(Stmt::If(condition, then_branch, else_branch));
         }
+        if self.keyword("function") {
+            self.advance();
+            let name = match self.advance().kind {
+                TokenKind::Identifier(name) => name,
+                _ => return Err(self.error("expected a function name")),
+            };
+            self.expect(TokenKind::LeftParen, "'(' after function name")?;
+            self.expect(TokenKind::RightParen, "')' after function name (parameters are not supported yet)")?;
+            let body = self.block(&["end"])?;
+            self.expect_keyword("end")?;
+            return Ok(Stmt::Function(name, body));
+        }
         if self.keyword("when") {
             self.advance();
             self.expect(TokenKind::LeftParen, "'(' after when")?;
@@ -213,8 +226,15 @@ impl Parser {
                 self.advance();
                 return Ok(Stmt::Assign(name, self.expression(1)?));
             }
+            if matches!(self.tokens.get(self.pos + 1).map(|t| &t.kind), Some(TokenKind::LeftParen))
+                && matches!(self.tokens.get(self.pos + 2).map(|t| &t.kind), Some(TokenKind::RightParen)) {
+                self.advance();
+                self.advance();
+                self.advance();
+                return Ok(Stmt::Call(name));
+            }
         }
-        Err(self.error("expected 'var', 'const', 'print', 'if', 'when', or a variable assignment"))
+        Err(self.error("expected a declaration, print, if, when, function, function call, or variable assignment"))
     }
     fn expression(&mut self, min_precedence: u8) -> Result<Expr, String> {
         let mut left = self.primary()?;
@@ -273,9 +293,9 @@ impl Value {
     }
 }
 
-struct Runtime { variables: HashMap<String, Value>, constants: std::collections::HashSet<String>, output: Vec<String> }
+struct Runtime { variables: HashMap<String, Value>, constants: std::collections::HashSet<String>, functions: HashMap<String, Vec<Stmt>>, output: Vec<String> }
 impl Runtime {
-    fn new() -> Self { Self { variables: HashMap::new(), constants: std::collections::HashSet::new(), output: Vec::new() } }
+    fn new() -> Self { Self { variables: HashMap::new(), constants: std::collections::HashSet::new(), functions: HashMap::new(), output: Vec::new() } }
     fn run(&mut self, statements: &[Stmt]) -> Result<(), String> {
         for statement in statements { self.execute(statement)?; }
         Ok(())
@@ -304,6 +324,15 @@ impl Runtime {
             }
             Stmt::When(target, event, _body) => {
                 self.output.push(format!("Registered event: ({}) : {}", describe(target), event));
+            }
+            Stmt::Function(name, body) => {
+                if self.functions.contains_key(name) { return Err(format!("function '{}' is already declared", name)); }
+                self.functions.insert(name.clone(), body.clone());
+            }
+            Stmt::Call(name) => {
+                let body = self.functions.get(name).cloned()
+                    .ok_or_else(|| format!("undefined function '{}'", name))?;
+                self.run(&body)?;
             }
         }
         Ok(())
@@ -411,6 +440,19 @@ mod tests {
         let program = parse_source("const Language = \"XENOVA\"\nLanguage = \"Other\"");
         let mut runtime = Runtime::new();
         assert_eq!(runtime.run(&program).unwrap_err(), "cannot assign to constant 'Language'");
+    }
+    #[test]
+    fn defines_and_calls_a_function() {
+        let program = parse_source("function SayHello()\n print(\"Hello from a function!\")\nend\nSayHello()");
+        let mut runtime = Runtime::new();
+        runtime.run(&program).expect("function should run");
+        assert_eq!(runtime.output, vec!["Hello from a function!"]);
+    }
+    #[test]
+    fn rejects_unknown_function_calls() {
+        let program = parse_source("Missing()");
+        let mut runtime = Runtime::new();
+        assert_eq!(runtime.run(&program).unwrap_err(), "undefined function 'Missing'");
     }
     #[test]
     fn parses_event_declarations() {
