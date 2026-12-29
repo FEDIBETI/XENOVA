@@ -1,0 +1,14 @@
+# Variables, arithmetic, conditions and output
+var username = "Developer"
+var score = 8
+
+score = score + 4
+
+print("Welcome, " + username)
+print(score)
+
+if (score >= 10)
+    print("You passed the requirement!")
+else
+    print("Keep going!")
+end
