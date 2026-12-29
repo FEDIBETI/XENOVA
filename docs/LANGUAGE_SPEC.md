@@ -22,7 +22,21 @@ The v0.1.0 interpreter supports:
 - Event declarations using `when (...) : event` and `end`.
 - Comments beginning with `#` or `//`.
 
-## 2. Syntax examples
+## 2. Functions (prototype)
+
+Functions can currently be declared without parameters and called as standalone statements:
+
+```xeno
+function SayHello()
+    print("Hello from XENOVA!")
+end
+
+SayHello()
+```
+
+Current limitations: functions do not yet accept parameters or return values, and their statements currently share the runtime's global variable environment. These are planned improvements.
+
+## 3. Syntax examples
 
 ### Output
 
