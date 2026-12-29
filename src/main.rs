@@ -116,7 +116,7 @@ enum Expr {
 }
 #[derive(Clone, Debug)]
 enum Stmt {
-    Let(String, Expr), Assign(String, Expr), Print(Expr),
+    Let(String, Expr, bool), Assign(String, Expr), Print(Expr),
     If(Expr, Vec<Stmt>, Vec<Stmt>), When(Expr, String, Vec<Stmt>),
 }
 
@@ -164,13 +164,14 @@ impl Parser {
     }
     fn statement(&mut self) -> Result<Stmt, String> {
         if self.keyword("var") || self.keyword("const") {
+            let mutable = self.keyword("var");
             self.advance();
             let name = match self.advance().kind {
                 TokenKind::Identifier(name) => name,
                 _ => return Err(self.error("expected a variable name")),
             };
             self.expect(TokenKind::Equal, "'=' after variable name")?;
-            return Ok(Stmt::Let(name, self.expression(1)?));
+            return Ok(Stmt::Let(name, self.expression(1)?, mutable));
         }
         if self.keyword("print") {
             self.advance();
@@ -272,21 +273,24 @@ impl Value {
     }
 }
 
-struct Runtime { variables: HashMap<String, Value>, output: Vec<String> }
+struct Runtime { variables: HashMap<String, Value>, constants: std::collections::HashSet<String>, output: Vec<String> }
 impl Runtime {
-    fn new() -> Self { Self { variables: HashMap::new(), output: Vec::new() } }
+    fn new() -> Self { Self { variables: HashMap::new(), constants: std::collections::HashSet::new(), output: Vec::new() } }
     fn run(&mut self, statements: &[Stmt]) -> Result<(), String> {
         for statement in statements { self.execute(statement)?; }
         Ok(())
     }
     fn execute(&mut self, statement: &Stmt) -> Result<(), String> {
         match statement {
-            Stmt::Let(name, expression) => {
+            Stmt::Let(name, expression, mutable) => {
+                if self.variables.contains_key(name) { return Err(format!("variable '{}' is already declared", name)); }
                 let value = self.evaluate(expression)?;
                 self.variables.insert(name.clone(), value);
+                if !mutable { self.constants.insert(name.clone()); }
             }
             Stmt::Assign(name, expression) => {
                 if !self.variables.contains_key(name) { return Err(format!("undefined variable '{}'", name)); }
+                if self.constants.contains(name) { return Err(format!("cannot assign to constant '{}'", name)); }
                 let value = self.evaluate(expression)?;
                 self.variables.insert(name.clone(), value);
             }
@@ -401,6 +405,12 @@ mod tests {
         let mut runtime = Runtime::new();
         runtime.run(&program).expect("program should run");
         assert_eq!(runtime.output, vec!["10"]);
+    }
+    #[test]
+    fn constants_cannot_be_reassigned() {
+        let program = parse_source("const Language = \"XENOVA\"\nLanguage = \"Other\"");
+        let mut runtime = Runtime::new();
+        assert_eq!(runtime.run(&program).unwrap_err(), "cannot assign to constant 'Language'");
     }
     #[test]
     fn parses_event_declarations() {
