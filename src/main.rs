@@ -126,10 +126,10 @@ impl Parser {
     fn current(&self) -> &Token { &self.tokens[self.pos] }
     fn advance(&mut self) -> Token {
         let token = self.current().clone();
-        if !matches!(token.kind, TokenKind::Eof) { self.pos += 1; }
+        if !matches!(&token.kind, TokenKind::Eof) { self.pos += 1; }
         token
     }
-    fn skip_newlines(&mut self) { while matches!(self.current().kind, TokenKind::Newline) { self.advance(); } }
+    fn skip_newlines(&mut self) { while matches!(&self.current().kind, TokenKind::Newline) { self.advance(); } }
     fn keyword(&self, word: &str) -> bool {
         matches!(&self.current().kind, TokenKind::Identifier(name) if name == word)
     }
@@ -145,7 +145,7 @@ impl Parser {
     fn parse(mut self) -> Result<Vec<Stmt>, String> {
         self.skip_newlines();
         let mut statements = Vec::new();
-        while !matches!(self.current().kind, TokenKind::Eof) {
+        while !matches!(&self.current().kind, TokenKind::Eof) {
             statements.push(self.statement()?);
             self.skip_newlines();
         }
@@ -155,7 +155,7 @@ impl Parser {
         self.skip_newlines();
         let mut statements = Vec::new();
         loop {
-            if matches!(self.current().kind, TokenKind::Eof) { return Err(self.error("expected 'end' before end of file")); }
+            if matches!(&self.current().kind, TokenKind::Eof) { return Err(self.error("expected 'end' before end of file")); }
             if stops.iter().any(|word| self.keyword(word)) { break; }
             statements.push(self.statement()?);
             self.skip_newlines();
@@ -218,7 +218,7 @@ impl Parser {
     fn expression(&mut self, min_precedence: u8) -> Result<Expr, String> {
         let mut left = self.primary()?;
         loop {
-            let (precedence, operator) = match self.current().kind {
+            let (precedence, operator) = match &self.current().kind {
                 TokenKind::EqualEqual | TokenKind::BangEqual => (1, self.current().kind.clone()),
                 TokenKind::Greater | TokenKind::GreaterEqual | TokenKind::Less | TokenKind::LessEqual => (2, self.current().kind.clone()),
                 TokenKind::Plus | TokenKind::Minus => (3, self.current().kind.clone()),
@@ -240,7 +240,7 @@ impl Parser {
             TokenKind::Identifier(name) if name == "true" => Ok(Expr::Bool(true)),
             TokenKind::Identifier(name) if name == "false" => Ok(Expr::Bool(false)),
             TokenKind::Identifier(mut name) => {
-                while matches!(self.current().kind, TokenKind::Dot) {
+                while matches!(&self.current().kind, TokenKind::Dot) {
                     self.advance();
                     match self.advance().kind {
                         TokenKind::Identifier(part) => { name.push('.'); name.push_str(&part); }
