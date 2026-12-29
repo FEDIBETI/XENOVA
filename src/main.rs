@@ -686,28 +686,28 @@ mod tests {
     }
     #[test]
     fn function_return_value_can_be_assigned_and_printed() {
-        let program = parse_source("function Add(a, b)\\n return(a + b)\\nend\\nvar total = Add(4, 5)\\nprint(total)");
+        let program = parse_source("function Add(a, b)\n return(a + b)\nend\nvar total = Add(4, 5)\nprint(total)");
         let mut runtime = Runtime::new();
         runtime.run(&program).expect("function result should be assignable");
         assert_eq!(runtime.output, vec!["9"]);
     }
     #[test]
     fn function_return_value_can_be_used_in_an_expression() {
-        let program = parse_source("function Double(value)\\n return(value * 2)\\nend\\nprint(Double(6) + 1)");
+        let program = parse_source("function Double(value)\n return(value * 2)\nend\nprint(Double(6) + 1)");
         let mut runtime = Runtime::new();
         runtime.run(&program).expect("function result should work in expressions");
         assert_eq!(runtime.output, vec!["13"]);
     }
     #[test]
     fn nested_function_calls_return_values() {
-        let program = parse_source("function AddOne(value)\\n return(value + 1)\\nend\\nfunction Double(value)\\n return(value * 2)\\nend\\nprint(Double(AddOne(2)))");
+        let program = parse_source("function AddOne(value)\n return(value + 1)\nend\nfunction Double(value)\n return(value * 2)\nend\nprint(Double(AddOne(2)))");
         let mut runtime = Runtime::new();
         runtime.run(&program).expect("nested calls should work");
         assert_eq!(runtime.output, vec!["6"]);
     }
     #[test]
     fn function_without_return_produces_none() {
-        let program = parse_source("function DoNothing()\\n print(\"ran\")\\nend\\nvar result = DoNothing()\\nprint(result)");
+        let program = parse_source("function DoNothing()\n print(\"ran\")\nend\nvar result = DoNothing()\nprint(result)");
         let mut runtime = Runtime::new();
         runtime.run(&program).expect("void-like function should work");
         assert_eq!(runtime.output, vec!["ran", "none"]);
