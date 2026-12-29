@@ -11,7 +11,9 @@ XENOVA aims to be easy to read, easy to write, difficult to misuse, and powerful
 The v0.1.0 interpreter supports:
 
 - String, number and boolean literals.
-- Variables declared with `var` or `const` (both are currently mutable in this prototype; immutable constants are planned).
+- Mutable variables declared with `var`.
+- Immutable constants declared with `const`; reassignment is rejected at runtime.
+- Duplicate variable/constant declarations in the same runtime scope are rejected.
 - Variable reassignment.
 - `print(...)` output.
 - Arithmetic: `+`, `-`, `*`, `/`.
@@ -80,7 +82,6 @@ This is an intentional first milestone. A typed intermediate representation, sem
 ## 5. Planned language features (not implemented yet)
 
 - Static type system and type inference.
-- Immutable `const` enforcement.
 - Functions, modules, classes and structured data.
 - Loops and richer collections.
 - Application and file declarations.
