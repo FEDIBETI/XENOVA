@@ -20,6 +20,7 @@ The v0.1.0 interpreter supports:
 - Comparisons: `==`, `!=`, `>`, `>=`, `<`, `<=`.
 - `if (...)`, optional `else`, and `end`.
 - `while (...)` loops with `end`.
+- `for name in Range(start, end)` loops with an inclusive start and exclusive end; ranges are limited to 1,000,000 iterations.
 - Functions with named parameters, argument passing, isolated local call scopes, and early `return` statements.
 - Event declarations using `when (...) : event` and `end`.
 - Comments beginning with `#` or `//`.
@@ -71,6 +72,18 @@ else
 end
 ```
 
+### For loops
+
+`Range(start, end)` counts upward from `start` and stops before `end`. Both bounds must be whole numbers. Equal or descending bounds produce zero iterations. The loop variable is scoped to the loop and any previous variable with the same name is restored afterward.
+
+```xeno
+for number in Range(1, 4)
+    print(number)
+end
+```
+
+This prints `1`, `2`, and `3`. Ranges larger than 1,000,000 iterations are rejected to prevent accidental runaway work.
+
 ### Events
 
 ```xeno
@@ -105,7 +118,7 @@ This is an intentional first milestone. A typed intermediate representation, sem
 
 - Static type system and type inference.
 - Function return values in expressions, modules, classes and structured data.
-- `for` loops, ranges and richer collections.
+- Richer collections and iteration features beyond integer `Range` loops.
 - Application and file declarations.
 - Full property access and object model.
 - Real event dispatch and asynchronous tasks.
